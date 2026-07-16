@@ -1,3 +1,5 @@
+Overall roadmap for Cuttlefish-AOSP on k3
+
 ## v1.0 - DONE
 - AOSP boots up, connection via WebRTC streaming and adb
 - re-producible, source-controlled
@@ -7,6 +9,10 @@
 - start upstreaming (esp cf) after rebase
 
 ## v1.2
+- upgrade aosp to android17-release
+- later pivot to android17-qpr1-release once it is out as a small household cleanup item.
+
+## v1.3
 - browser, apps work
 - publish docker images
   
