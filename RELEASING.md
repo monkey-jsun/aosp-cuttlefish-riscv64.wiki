@@ -1,42 +1,122 @@
-## Release Artifacts and Build Recipes
-- primary release artifacts
-  - aosp image zip file
-    - build recipe document in umbrella repo, including aosp manifest.xml
-  - cvd host package, which depends on
-    - android cuttlefish
-    - crosvm
-    - u-boot
-- secondary release artifacts
-  - published container images in ghcr:, URL documented in umbrella repo
-- companion components
-  - cuttlefish host container
-  - k3 host kernel
-## General
-- adopt major.minior.revision format (post v1.2)
+# Releasing
 
-## release control
-- standard branch+tag control
-  - have cf-k3-vX.Y branch, forked from respective main dev branch
-  - have cf-k3-vX.Y.Z tag for each release
-  - release artifact should carry cf-k3-vX.Y.Z version tag
-  - applicable to k3 host kernel, android cuttlefish, crosvm, u-boot
-- reference tag only
-  - applicable to cuttlefish host container, umbrella repo (this one) and addon app repo
-  - tag cf-k3-vX.Y.Z for version tested & released
-- **backward referencing is allowed**
-  - to reduce churn, it is OK to use an earlier versions of components in current version.
-    - e.g., it is ok to use host kernel v1.0 in Umbrella v1.2 release
-    - e.g., it is ok to cf deb v1.2.1 to build cvd host v1.3 
+How a release of the whole K3 cuttlefish stack is cut, versioned, and recorded.
+Written to balance solo-dev efficiency (don't rebuild what didn't change) with
+release clarity (one authoritative answer to "what is in release X?").
 
-## build/test/release/tag order
-1. k3 host kernel
-1. u-boot
-1. crosvm, hosted on crosvm repo with tag/release
-1. cf deb, hosted on cf repo with tag/release
-1. cvd host package, hosted on cf repo with tag/release
-1. aosp image zip - tag/release addon repo, host the zip file
-1. test/tag cf host container
-1. publish container images
-1. document, tag umbrella repo
+The authority for project basics is the umbrella repo:
+<https://github.com/monkey-jsun/aosp-cuttlefish-riscv64>.
 
-Note almost all components have single download stream consumer - it is OK to re-release the same version if a minor bug found in the big release cycle.
+## Components
+
+Grouped by how they are versioned, not by importance.
+
+### Ship a versioned binary (own `cf-k3-vX.Y.Z` tag + GitHub release)
+| component | repo | branch |
+|---|---|---|
+| K3 host kernel | [linux-6.18-k3](https://github.com/monkey-jsun/linux-6.18-k3) | `cuttlefish-on-k3` |
+| u-boot | [u-boot](https://github.com/monkey-jsun/u-boot) | `riscv64` |
+| crosvm | [crosvm](https://github.com/monkey-jsun/crosvm) | `riscv64` |
+| cuttlefish host tools (`cuttlefish-base` deb) | [android-cuttlefish](https://github.com/monkey-jsun/android-cuttlefish) | `dev/riscv64` |
+| cvd host package (`cvd_host_package_riscv64.tar.gz`) | [android-cuttlefish](https://github.com/monkey-jsun/android-cuttlefish) (synthesized from the deb) | `dev/riscv64` |
+| AOSP guest image zip | released on the [umbrella](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64/releases); built from the [addons](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64-addons) layer via the umbrella manifest | — |
+
+### Tagged by reference (no binary; tag marks "this state was tested & released")
+| component | repo |
+|---|---|
+| cuttlefish host container | [cuttlefish-host-container](https://github.com/monkey-jsun/cuttlefish-host-container) |
+| add-on app layer | [aosp-cuttlefish-riscv64-addons](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64-addons) |
+| umbrella (this repo, holds the release BOM) | [aosp-cuttlefish-riscv64](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64) |
+
+### Also published
+- Container images to [ghcr.io/monkey-jsun/aosp-cuttlefish-riscv64](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64/pkgs/container/aosp-cuttlefish-riscv64) (URL documented in the umbrella README).
+
+## Versioning — `major.minor.revision` (post v1.2)
+
+- **major** — milestone / breaking change (e.g. the v2 pivot).
+- **minor** (`X.Y`) — the **release train / family**. A capability step. Backward-
+  referencing (below) operates at this granularity.
+- **revision** (`.Z`) — a bug-fix cut. **Per component, independent.** crosvm's
+  `.Z` and the deb's `.Z` are separate counters that happen to share the `X.Y`
+  family; they are not ranked against each other.
+
+Component tags are `cf-k3-vX.Y.Z`. The umbrella release is the single human-facing
+version (`vX.Y.Z`) and names a set of component tags (the BOM, below).
+
+## The release is the umbrella BOM
+
+A "release" = an **umbrella tag** = a **bill of materials** pinning the exact tag
+of every component. This is the one authoritative answer to "what is in v1.2.1?"
+and makes a release reproducible from a single file.
+
+- Guest side: the manifest already does this —
+  [`manifests/aosp-vX.Y-baseline.xml`](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64/tree/main/manifests)
+  pins every AOSP + add-on project.
+- Host side: record the component tags in a companion BOM next to it, e.g.
+  `manifests/components-vX.Y.Z.txt`:
+  ```
+  umbrella      vX.Y.Z
+  kernel        cf-k3-vA.B.C
+  u-boot        cf-k3-vA.B.C
+  crosvm        cf-k3-vA.B.C
+  cf deb        cf-k3-vA.B.C
+  cvd-host      cf-k3-vA.B.C
+  container     vA.B.C
+  addons        vA.B.C
+  ```
+
+A bug fix is a new component `.Z` + a BOM re-pin + a new umbrella `.Z`. Nothing is
+mutated in place.
+
+## Tagging rules
+
+- **Tags are immutable.** A released tag is never re-pointed. Any fix — even one
+  line — bumps the affected component's `.Z`; the umbrella re-pins it and cuts a
+  new umbrella `.Z`. (Bumping a patch tag is free; mutating a published tag
+  destroys traceability.)
+- **Backward-referencing is a *minor*-level rule.** The umbrella may pin a
+  component from the **same or an older minor**, never a newer one — this is how
+  we reuse unchanged, already-built components.
+  - OK: umbrella `v1.2` pins kernel `cf-k3-v1.0` (older minor).
+  - OK: cf deb `cf-k3-v1.2.1` used to build cvd-host `cf-k3-v1.2.x` (same minor).
+  - Not OK: umbrella `v1.2` pinning crosvm `cf-k3-v1.3.0` (newer minor).
+- **Within a minor, `.Z`s float independently.** umbrella `v1.2.1` pinning crosvm
+  `cf-k3-v1.2.2` is fine — same `v1.2` family, independent patch counters. The BOM
+  records the exact `.Z`; no ordering is implied between umbrella and component
+  `.Z`.
+
+## Release branches
+
+`.Z` tags are cut on a per-minor **release branch `cf-k3-vX.Y`**, forked from the
+component's dev branch. The branch isolates a patch from ongoing dev: `v1.2.5` is
+"the `v1.2` line + fixes," not a slice of in-flight `v1.3`.
+
+Create the branch **lazily** — the first time a `.Z` patch is needed *after dev has
+diverged* from the release, forking from the `vX.Y.0` tag. If dev has not moved
+past what the minor needs, tag on dev until it does. So the active components
+(cf deb, cvd-host, container) get release branches when a real patch requires
+isolation; rarely-patched ones (kernel, u-boot, crosvm) usually just roll to a new
+minor and never branch.
+
+## Build / test / release / tag order
+
+Dependency order for a from-scratch cut. **Build only what changed; otherwise
+re-pin the existing tag** (backward-referencing).
+
+1. K3 host kernel — tag + release deb
+2. u-boot — tag + release
+3. crosvm — tag + release
+4. cf deb — tag + release
+5. cvd host package — tag + release (synthesized from the cf deb)
+6. AOSP guest image zip — build from the umbrella manifest (pinning the addons
+   layer); release the zip on the umbrella
+7. test + tag the cuttlefish host container
+8. publish container images to ghcr
+9. write the BOM + release notes, tag the umbrella
+
+## Pre-release testing
+
+TODO. Needs a real process for validating a release while neighboring components
+are themselves still pre-release — i.e. building/testing WIP components against
+each other before any of them is tagged (the "fancy flags" workflow). Write this
+up separately.
