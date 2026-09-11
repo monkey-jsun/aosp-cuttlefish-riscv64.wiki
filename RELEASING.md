@@ -54,7 +54,7 @@ and makes a release reproducible from a single file.
 - Guest side: the manifest already does this —
   [`manifests/aosp-cf-js-baseline.xml`](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64-addons/tree/main/manifests)
   in the add-on repo pins every AOSP + add-on project; the add-on tag selects the version.
-  (v1.2 and earlier: [umbrella `manifests/`](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64/tree/main/manifests).)
+  (v1.2 and earlier: [umbrella `manifests/` at the `v1.2` tag](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64/tree/v1.2/manifests).)
 - Host side: record the component tags in a companion BOM next to it, e.g.
   `manifests/components-vX.Y.Z.txt`:
   ```
