@@ -101,6 +101,60 @@ past what the minor needs, tag on dev until it does. So the active components
 isolation; rarely-patched ones (kernel, u-boot, crosvm) usually just roll to a new
 minor and never branch.
 
+## Component dependency graph
+
+Several components consume another's built artifact, so a rebuild cascades into re-pins,
+rebuilds, and re-tests. This drives the build order and the cross-artifact pins below.
+
+```mermaid
+flowchart TD
+  src["gfxstream + webRTC/B2 source (android-cuttlefish dev/riscv64)"]
+  deb["cuttlefish-base deb (ships libgfxstream_backend.so)"]
+  crosvm["crosvm binary (built with gfxstream feature)"]
+  uboot["u-boot.bin"]
+  kern["k3 host kernel deb"]
+  cvd["cvd_host package"]
+  img["host container image (ghcr)"]
+  guest["AOSP guest image zip"]
+  run["running device on K3"]
+
+  src -->|bazel| deb
+  deb -->|"link: GFXSTREAM_PATH (symbols only)"| crosvm
+  deb -->|"dpkg-deb -x (extract)"| cvd
+  crosvm -->|"URL+sha pin"| cvd
+  uboot -->|"URL+sha pin"| cvd
+  deb -->|"Dockerfile ARG CF_RISCV64_TAG"| img
+  kern -->|dpkg -i + reboot| run
+  img -->|docker run| run
+  cvd -->|mounted at /cf| run
+  guest -->|fetched into /cf| run
+```
+
+The `cuttlefish-base` deb produces `libgfxstream_backend.so` — a link-time input to crosvm
+(symbols only; runtime uses the board's) and baked into the container image. So the deb
+builds before crosvm; not circular, the lib is the shared input both consume. Once the deb
+ships that lib, the dev-time "getmatrix" `-v` override mount is retired.
+
+### Cross-artifact pins
+
+| edge | pinned in |
+|---|---|
+| crosvm → cvd_host | `cvd_host_riscv64.MODULE.bazel` (`@crosvm_riscv64//file` URL+sha) |
+| u-boot → cvd_host | same file (`@uboot_riscv64_crosvm//file` URL+sha) |
+| cf deb → container | host-container `Dockerfile` + `device/spacemit/k3/Dockerfile` (ARG `CF_RISCV64_TAG`/`_VERSION`) |
+| all → release | umbrella `manifests/components-vX.Y.Z.txt` (BOM) |
+
+### Cascade: rebuild X →
+
+| rebuilt | bump | rebuild | re-test |
+|---|---|---|---|
+| kernel deb | BOM | — | boot + A1.3 + B2 |
+| cf deb | container `CF_RISCV64_TAG`; BOM | cvd_host, container | deb alone (no getmatrix mount): A1.3 + B2 |
+| crosvm | cvd_host crosvm URL+sha; BOM | cvd_host | A1.3 + B2 |
+| u-boot | cvd_host u-boot URL+sha; BOM | cvd_host | guest boots |
+| cvd_host | BOM | — | full A1.3 + B2 |
+| container | BOM | — | ghcr-pull smoke |
+
 ## Build / test / release / tag order
 
 Dependency order for a from-scratch cut. **Build only what changed; otherwise
@@ -108,9 +162,9 @@ re-pin the existing tag** (backward-referencing).
 
 1. K3 host kernel — tag + release deb
 2. u-boot — tag + release
-3. crosvm — tag + release
-4. cf deb — tag + release
-5. cvd host package — tag + release (synthesized from the cf deb)
+3. cf deb — tag + release
+4. crosvm — tag + release
+5. cvd host package — tag + release (synthesized from the cf deb and pull in crosvm+u-boot)
 6. AOSP guest image zip — build from the add-on repo; commit the product changes, then
    commit the `repo manifest -r` snapshot (the manifest cannot pin the commit that
    contains it); tag that second commit `vX.Y.Z` and release the zip on it
@@ -120,7 +174,19 @@ re-pin the existing tag** (backward-referencing).
 
 ## Pre-release testing
 
-TODO. Needs a real process for validating a release while neighboring components
-are themselves still pre-release — i.e. building/testing WIP components against
-each other before any of them is tagged (the "fancy flags" workflow). Write this
-up separately.
+**Re-test every freshly-built artifact on the target board, as it is produced — do not
+defer validation to the end.** The e2e smoke test (fast, repeatable on K3):
+
+1. Boot the guest; wait for `VIRTUAL_DEVICE_BOOT_COMPLETED` in the launcher log — the guest
+   itself is healthy.
+2. Connect a WebRTC client and confirm hw encoding + h.264 rendering working. A headless
+   aiortc receiver (`temp/hl_recv.py` in the dev tree) does both without a browser.
+3. `adb connect` where the change could affect it.
+
+Run this per the cascade table's re-test column, building to a final smoke test on the real
+release path (`docker pull` ghcr + released kernel deb + self-provisioned cvd_host/guest) so
+the end-user pull has no surprises.
+
+Still TODO: a process for validating WIP components against each other *before any is
+tagged* (the "fancy flags" cross-build workflow), for the case where several components are
+pre-release at once.
