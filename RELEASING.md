@@ -1,7 +1,7 @@
 # Releasing
 
-How a release of the whole K3 cuttlefish stack is cut, versioned, and recorded.
-Written to balance solo-dev efficiency (don't rebuild what didn't change) with
+How a release of the whole AOSP cuttlefish riscv64 stack is cut, versioned, and recorded,
+with the purpose to balance solo-dev efficiency (don't rebuild what didn't change) with
 release clarity (one authoritative answer to "what is in release X?").
 
 The authority for project basics is the umbrella repo:
@@ -11,7 +11,7 @@ The authority for project basics is the umbrella repo:
 
 Grouped by how they are versioned, not by importance.
 
-### Ship a versioned binary (own `cf-k3-vX.Y.Z` tag + GitHub release)
+### Ship a versioned binary (with `cf-k3-vX.Y.Z` tag + GitHub release; guest image: plain `vX.Y.Z`)
 | component | repo | branch |
 |---|---|---|
 | K3 host kernel | [linux-6.18-k3](https://github.com/monkey-jsun/linux-6.18-k3) | `cuttlefish-on-k3` |
@@ -19,13 +19,12 @@ Grouped by how they are versioned, not by importance.
 | crosvm | [crosvm](https://github.com/monkey-jsun/crosvm) | `riscv64` |
 | cuttlefish host tools (`cuttlefish-base` deb) | [android-cuttlefish](https://github.com/monkey-jsun/android-cuttlefish) | `dev/riscv64` |
 | cvd host package (`cvd_host_package_riscv64.tar.gz`) | [android-cuttlefish](https://github.com/monkey-jsun/android-cuttlefish) (synthesized from the deb) | `dev/riscv64` |
-| AOSP guest image zip | released on the [umbrella](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64/releases); built from the [addons](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64-addons) layer via the umbrella manifest | — |
+| AOSP guest image zip | [aosp-cuttlefish-riscv64-addons](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64-addons) (manifest, product, releases; v1.2 and earlier on the umbrella) | `main` |
 
 ### Tagged by reference (no binary; tag marks "this state was tested & released")
 | component | repo |
 |---|---|
 | cuttlefish host container | [cuttlefish-host-container](https://github.com/monkey-jsun/cuttlefish-host-container) |
-| add-on app layer | [aosp-cuttlefish-riscv64-addons](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64-addons) |
 | umbrella (this repo, holds the release BOM) | [aosp-cuttlefish-riscv64](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64) |
 
 ### Also published
@@ -40,8 +39,11 @@ Grouped by how they are versioned, not by importance.
   `.Z` and the deb's `.Z` are separate counters that happen to share the `X.Y`
   family; they are not ranked against each other.
 
-Component tags are `cf-k3-vX.Y.Z`. The umbrella release is the single human-facing
-version (`vX.Y.Z`) and names a set of component tags (the BOM, below).
+Component tags are `cf-k3-vX.Y.Z`. The umbrella and the add-on repo are single-purpose
+and tag plain `vX.Y.Z`. The umbrella release is the single human-facing version and names
+a set of component tags (the BOM, below). The guest image's `BUILD_NUMBER` is the add-on
+tag, so `ro.build.fingerprint` shows the add-on version, not the umbrella's; the BOM maps
+one to the other.
 
 ## The release is the umbrella BOM
 
@@ -50,8 +52,9 @@ of every component. This is the one authoritative answer to "what is in v1.2.1?"
 and makes a release reproducible from a single file.
 
 - Guest side: the manifest already does this —
-  [`manifests/aosp-vX.Y-baseline.xml`](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64/tree/main/manifests)
-  pins every AOSP + add-on project.
+  [`manifests/aosp-cf-js-baseline.xml`](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64-addons/tree/main/manifests)
+  in the add-on repo pins every AOSP + add-on project; the add-on tag selects the version.
+  (v1.2 and earlier: [umbrella `manifests/`](https://github.com/monkey-jsun/aosp-cuttlefish-riscv64/tree/main/manifests).)
 - Host side: record the component tags in a companion BOM next to it, e.g.
   `manifests/components-vX.Y.Z.txt`:
   ```
@@ -108,8 +111,9 @@ re-pin the existing tag** (backward-referencing).
 3. crosvm — tag + release
 4. cf deb — tag + release
 5. cvd host package — tag + release (synthesized from the cf deb)
-6. AOSP guest image zip — build from the umbrella manifest (pinning the addons
-   layer); release the zip on the umbrella
+6. AOSP guest image zip — build from the add-on repo; commit the product changes, then
+   commit the `repo manifest -r` snapshot (the manifest cannot pin the commit that
+   contains it); tag that second commit `vX.Y.Z` and release the zip on it
 7. test + tag the cuttlefish host container
 8. publish container images to ghcr
 9. write the BOM + release notes, tag the umbrella
