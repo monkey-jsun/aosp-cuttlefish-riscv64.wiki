@@ -108,7 +108,7 @@ rebuilds, and re-tests. This drives the build order and the cross-artifact pins 
 
 ```mermaid
 flowchart TD
-  src["gfxstream + webRTC/B2 source (android-cuttlefish dev/riscv64)"]
+  src["gfxstream + webRTC source (android-cuttlefish dev/riscv64)"]
   deb["cuttlefish-base deb (ships libgfxstream_backend.so)"]
   crosvm["crosvm binary (built with gfxstream feature)"]
   uboot["u-boot.bin"]
@@ -130,11 +130,6 @@ flowchart TD
   guest -->|fetched into /cf| run
 ```
 
-The `cuttlefish-base` deb produces `libgfxstream_backend.so` — a link-time input to crosvm
-(symbols only; runtime uses the board's) and baked into the container image. So the deb
-builds before crosvm; not circular, the lib is the shared input both consume. Once the deb
-ships that lib, the dev-time "getmatrix" `-v` override mount is retired.
-
 ### Cross-artifact pins
 
 | edge | pinned in |
@@ -148,11 +143,11 @@ ships that lib, the dev-time "getmatrix" `-v` override mount is retired.
 
 | rebuilt | bump | rebuild | re-test |
 |---|---|---|---|
-| kernel deb | BOM | — | boot + A1.3 + B2 |
-| cf deb | container `CF_RISCV64_TAG`; BOM | cvd_host, container | deb alone (no getmatrix mount): A1.3 + B2 |
-| crosvm | cvd_host crosvm URL+sha; BOM | cvd_host | A1.3 + B2 |
+| kernel deb | BOM | — | boot + GPU render + hw H.264 encode |
+| cf deb | container `CF_RISCV64_TAG`; BOM | cvd_host, container | deb alone (no override lib mount): GPU render + hw H.264 encode |
+| crosvm | cvd_host crosvm URL+sha; BOM | cvd_host | GPU render + hw H.264 encode |
 | u-boot | cvd_host u-boot URL+sha; BOM | cvd_host | guest boots |
-| cvd_host | BOM | — | full A1.3 + B2 |
+| cvd_host | BOM | — | full GPU render + hw H.264 encode |
 | container | BOM | — | ghcr-pull smoke |
 
 ## Build / test / release / tag order
