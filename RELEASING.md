@@ -164,8 +164,15 @@ re-pin the existing tag** (backward-referencing).
    commit the `repo manifest -r` snapshot (the manifest cannot pin the commit that
    contains it); tag that second commit `vX.Y.Z` and release the zip on it
 7. test + tag the cuttlefish host container
-8. publish container images to ghcr
+8. publish container images to ghcr 
 9. write the BOM + release notes, tag the umbrella
+
+Examples to publish container images
+```
+cd <umbrella repo>/publish
+./publish.sh -v vX.Y.Z -b cf-host -H <cvd_host URL> -P <guest URL> --push
+./publish.sh -v vX.Y.Z-k3 -b cf-host-spacemit-k3 -H <cvd_host URL> -P <guest URL> --push
+```
 
 ## Pre-release testing
 
